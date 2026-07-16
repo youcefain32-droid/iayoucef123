@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="ar">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Minimal Rhythm Game</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #ebe7df; /* لون الخلفية المطابق للصورة */
+            font-family: 'Courier New', Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            overflow: hidden;
+            direction: rtl;
+        }
+
+        /* حاوية اللعبة الرئيسية */
+        #game-container {
+            position: relative;
+            width: 800px;
+            height: 600px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: none; /* إخفاء مؤشر الماوس العادي */
+        }
+
+        /* الإطار الأسود المركزي */
+        #play-area {
+            position: relative;
+            width: 450px;
+            height: 450px;
+            border: 4px solid #1a1a1a;
+            border-radius: 8px;
+            overflow: hidden;
+            background-color: transparent;
+        }
+
+        /* الدائرة السوداء (اللاعب) */
+        #player {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            background-color: #1a1a1a;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 10;
+            transition: transform 0.05s ease-out;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
+        }
+
+        /* تأثير ذيل الحركة السريعة للكرة */
+        .trail {
+            position: absolute;
+            width: 20px;
+            height: 20px;
+            background-color: rgba(26, 26, 26, 0.2);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            z-index: 9;
+            animation: fadeOut 0.3s forwards;
+        }
+
+        @keyframes fadeOut {
+            to {
+                opacity: 0;
+                transform: translate(-50%, -50%) scale(0.5);
+            }
+        }
+
+        /* المربعات (النوتات الموسيقية) */
+        .note {
+            position: absolute;
+            width: 50px;
+            height: 50px;
+            border: 3px solid #1a1a1a;
+            border-radius: 4px;
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        /* حلقة التوقيت التي تتقلص حول المربع */
+        .approach-circle {
+            position: absolute;
+            border: 2px dashed rgba(26, 26, 26, 0.6);
+            border-radius: 4px;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+        }
+
+        /* واجهة البيانات والإحصائيات */
+        .hud {
+            position: absolute;
+            font-weight: bold;
+            color: #1a1a1a;
+            pointer-events: none;
+        }
+
+        #accuracy-box {
+            left: 20px;
+            top: 250px;
+            text-align: left;
+        }
+
+        #accuracy-val {
+            font-size: 2rem;
+        }
+
+        #misses-box {
+            right: 20px;
+            top: 150px;
+            text-align: right;
+        }
+
+        #notes-box {
+            right: 20px;
+            bottom: 120px;
+            text-align: right;
+        }
+
+        #notes-val {
+            font-size: 2rem;
+        }
+
+        #song-title {
+            position: absolute;
+            top: 30px;
+            font-size: 1.1rem;
+            width: 100%;
+            text-align: center;
+        }
+
+        /* شاشة التحكم والبدء */
+        #menu {
+            position: absolute;
+            background: rgba(235, 231, 223, 0.95);
+            padding: 30px;
+            border: 3px solid #1a1a1a;
+            border-radius: 8px;
+            text-align: center;
+            z-index: 100;
+            width: 400px;
+        }
+
+        #menu h2 {
+            margin-top: 0;
+        }
+
+        .btn {
+            background-color: #1a1a1a;
+            color: #ebe7df;
+            border: none;
+            padding: 10px 20px;
+            font-size: 1rem;
+            cursor: pointer;
+            font-family: inherit;
+            margin-top: 15px;
+            border-radius: 4px;
+        }
+
+        .btn:hover {
+            background-color: #333;
+        }
+
+        input[type="file"] {
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- شاشة البدء واختيار الأغنية -->
+        <div id="menu">
+            <h2>لعبة الإيقاع السريع</h2>
+            <p>حرك الدائرة السوداء بسرعة فائقة لكي تلمس المربعات قبل أن تختفي!</p>
+            <label for="audio-upload" style="display: block; margin-bottom: 5px;">اختر أغنية من جهازك للعب عليها:</label>
+            <input type="file" id="audio-upload" accept="audio/*"><br>
+            <button class="btn" id="start-btn">ابدأ اللعب</button>
+        </div>
+
+        <!-- اسم الأغنية -->
+        <div id="song-title">اضغط ابدأ لبدء اللعبة...</div>
+
+        <!-- الإحصائيات الجانبية (نفس توزيع الصورة) -->
+        <div class="hud" id="accuracy-box">
+            <div>ACCURACY</div>
+            <div id="accuracy-val">100.00%</div>
+        </div>
+
+        <div class="hud" id="misses-box">
+            <div>MISSES</div>
+            <div id="misses-val" style="font-size: 1.5rem;">0</div>
+        </div>
+
+        <div class="hud" id="notes-box">
+            <div>NOTES</div>
+            <div id="notes-val">0/0</div>
+        </div>
+
+        <!-- منطقة اللعب -->
+        <div id="play-area">
+            <div id="player"></div>
+        </div>
+    </div>
+
+    <!-- صوت ضربة اختيارية عند إصابة المربعات في حال لم تعمل الموسيقى -->
+    <audio id="hit-sound" src="https://assets.mixkit.co/active_storage/sfx/2568/2568-84.wav" preload="auto"></audio>
+
+    <script>
+        const container = document.getElementById('game-container');
+        const playArea = document.getElementById('play-area');
+        const player = document.getElementById('player');
+        const startBtn = document.getElementById('start-btn');
+        const menu = document.getElementById('menu');
+        const audioUpload = document.getElementById('audio-upload');
+        const songTitleDiv = document.getElementById('song-title');
+        const hitSound = document.getElementById('hit-sound');
+
+        // عناصر الإحصائيات
+        const accuracyVal = document.getElementById('accuracy-val');
+        const missesVal = document.getElementById('misses-val');
+        const notesVal = document.getElementById('notes-val');
+
+        let audioCtx, audioSource, audioBuffer;
+        let gameActive = false;
+        let totalNotes = 0;
+        let hitNotes = 0;
+        let missedNotes = 0;
+        let spawnInterval;
+        let activeNotes = [];
+
+        // إحداثيات اللاعب (الدائرة السوداء)
+        let playerX = 225;
+        let playerY = 225;
+
+        // 1. تتبع حركة الفأرة بسرعة فائقة مع إضافة تأثير الذيل (Trail)
+        playArea.addEventListener('mousemove', (e) => {
+            if (!gameActive) return;
+            const rect = playArea.getBoundingClientRect();
+            playerX = e.clientX - rect.left;
+            playerY = e.clientY - rect.top;
+
+            // تحديث موقع اللاعب
+            player.style.left = `${playerX}px`;
+            player.style.top = `${playerY}px`;
+
+            // إنشاء تأثير الذيل السريع خلف الكرة
+            createTrail(playerX, playerY);
+            
+            // التحقق من اصطدام اللاعب بالمربعات النشطة مباشرة عند المرور فوقها
+            checkCollisions();
+        });
+
+        function createTrail(x, y) {
+            const trail = document.createElement('div');
+            trail.className = 'trail';
+            trail.style.left = `${x}px`;
+            trail.style.top = `${y}px`;
+            playArea.appendChild(trail);
+            setTimeout(() => trail.remove(), 300);
+        }
+
+        // 2. تشغيل اللعبة عند الضغط على الزر
+        startBtn.addEventListener('click', async () => {
+            // إعداد الصوت
+            const files = audioUpload.files;
+            if (files.length > 0) {
+                songTitleDiv.innerText = files[0].name.replace(/\.[^/.]+$/, "");
+                const fileReader = new FileReader();
+                fileReader.onload = function(e) {
+                    const audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    audioContext.decodeAudioData(e.target.result, function(buffer) {
+                        const source = audioContext.createBufferSource();
+                        source.buffer = buffer;
+                        source.connect(audioContext.destination);
+                        source.start(0);
+                    });
+                };
+                fileReader.readAsArrayBuffer(files[0]);
+            } else {
+                songTitleDiv.innerText = "أغنية افتراضية سريعة (تحريبية)";
+            }
+
+            // إخفاء القائمة وبدء اللعبة
+            menu.style.display = 'none';
+            gameActive = true;
+            resetStats();
+
+            // توليد النوتات (المربعات) بتوقيت سريع يتماشى مع وتيرة الأغنية
+            spawnInterval = setInterval(spawnNote, 600); // تظهر نوتة كل 600 مللي ثانية (سريع)
+        });
+
+        function resetStats() {
+            totalNotes = 0;
+            hitNotes = 0;
+            missedNotes = 0;
+            activeNotes = [];
+            updateHUD();
+        }
+
+        // 3. توليد مربع جديد في مكان عشوائي داخل حدود الإطار
+        function spawnNote() {
+            if (!gameActive) return;
+
+            totalNotes++;
+            updateHUD();
+
+            // تحديد مكان عشوائي بعيداً عن الحواف قليلاً
+            const x = Math.random() * 350 + 50;
+            const y = Math.random() * 350 + 50;
+
+            // إنشاء عنصر المربع الأساسي
+            const note = document.createElement('div');
+            note.className = 'note';
+            note.style.left = `${x}px`;
+            note.style.top = `${y}px`;
+
+            // إنشاء حلقة مؤشر الوقت التي تتقلص
+            const approach = document.createElement('div');
+            approach.className = 'approach-circle';
+            approach.style.left = `${x}px`;
+            approach.style.top = `${y}px`;
+            
+            // حجم الحلقة يبدأ كبيراً ثم يصغر
+            let size = 120;
+            approach.style.width = `${size}px`;
+            approach.style.height = `${size}px`;
+
+            playArea.appendChild(note);
+            playArea.appendChild(approach);
+
+            const noteData = {
+                noteElement: note,
+                approachElement: approach,
+                x: x,
+                y: y,
+                hit: false,
+                spawnTime: Date.now()
+            };
+            activeNotes.push(noteData);
+
+            // تحريك حلقة التوقيت لتصغر تدريجياً
+            const shrinkInterval = setInterval(() => {
+                if (!gameActive) {
+                    clearInterval(shrinkInterval);
+                    return;
+                }
+                size -= 4; // سرعة تقلص الحلقة
+                approach.style.width = `${size}px`;
+                approach.style.height = `${size}px`;
+
+                if (size <= 50) {
+                    clearInterval(shrinkInterval);
+                    // إذا لم يلمسها اللاعب بعد انتهاء الوقت تصبح Miss
+                    if (!noteData.hit) {
+                        note.remove();
+                        approach.remove();
+                        activeNotes = activeNotes.filter(n => n !== noteData);
+                        missedNotes++;
+                        updateHUD();
+                    }
+                }
+            }, 30);
+        }
+
+        // 4. فحص الاصطدام (تحريك الدائرة فوق المربعات)
+        function checkCollisions() {
+            activeNotes.forEach(note => {
+                if (note.hit) return;
+
+                // حساب المسافة بين مركز المربع ومركز الدائرة السوداء
+                const dx = playerX - note.x;
+                const dy = playerY - note.y;
+                const distance = Math.sqrt(dx * dx + dy * dy);
+
+                // إذا كانت المسافة كافية لاعتبار أن الكرة لمست المربع (نصف قطر المربع تقريباً 25 بكسل)
+                if (distance < 35) {
+                    note.hit = true;
+                    hitNotes++;
+                    
+                    // تشغيل تأثير صوتي سريع عند الإصابة
+                    hitSound.currentTime = 0;
+                    hitSound.play().catch(() => {});
+
+                    // تأثير بصري عند الاختفاء السريع للمربع
+                    note.noteElement.style.borderColor = '#00ff00';
+                    note.noteElement.style.transform = 'translate(-50%, -50%) scale(1.2)';
+                    note.noteElement.style.opacity = '0';
+                    note.noteElement.style.transition = 'all 0.1s ease-out';
+                    
+                    note.approachElement.remove();
+
+                    setTimeout(() => {
+                        note.noteElement.remove();
+                    }, 100);
+
+                    updateHUD();
+                }
+            });
+        }
+
+        // 5. تحديث الأرقام والإحصائيات في الشاشة
+        function updateHUD() {
+            // تحديث عدد النوتات
+            notesVal.innerText = `${hitNotes}/${totalNotes}`;
+            
+            // تحديث عدد الأخطاء
+            missesVal.innerText = missedNotes;
+
+            // حساب الدقة (Accuracy)
+            if (totalNotes > 0) {
+                const acc = (hitNotes / totalNotes) * 100;
+                accuracyVal.innerText = `${acc.toFixed(2)}%`;
+            } else {
+                accuracyVal.innerText = "100.00%";
+            }
+        }
+    </script>
+</body>
+</html>
